@@ -1,6 +1,6 @@
 {
     "name": "zctx-board-v4",
-    "version": "2.7.0",
+    "version": "2.8.0",
     "description": "zctxcode V4 驱动板扩展",
     "icon": "https://raw.githubusercontent.com/zctxcode/zctx-board-v4/main/icon.png",
     "license": "MIT",
