@@ -2,7 +2,7 @@
 
 ![zctx-board-v4](./icon.png)
 
-Expansion board extension for micro:bit by **zctxcode** (servo, DC motor, 24BYJ-48 stepper motor, PWM).
+Expansion board extension for micro:bit by **zctxcode** (servo, DC motor, 24BYJ-48 / 28BYJ-48 stepper motor, PWM).
 
 NeoPixel / RGB LED features are maintained separately in `zctx-neopixel`:
 https://github.com/zctxcode/zctx-neopixel

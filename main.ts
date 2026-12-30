@@ -38,39 +38,27 @@ namespace zctxcode {
     const STP_CHD_L = 3071
     const STP_CHD_H = 1023
 
+    // 50Hz PWM（20ms/周期）下步进电机旋转 360° 所需毫秒数：
+    // 28BYJ-48（1:64）：512 周期 × 20ms = 10240ms
+    // 24BYJ-48（1:64 标准版同为 10240ms；若实板为 1:16 减速比批次，改此值为 2560；1:32 批次改为 5120）
+    const STP_REV_MS_24BYJ48 = 10240
+    const STP_REV_MS_28BYJ48 = 10240
+
     let initialized = false
-    export enum enMusic {
 
-        dadadum = 0,
-        entertainer,
-        prelude,
-        ode,
-        nyan,
-        ringtone,
-        funk,
-        blues,
-
-        birthday,
-        wedding,
-        funereal,
-        punchline,
-        baddy,
-        chase,
-        ba_ding,
-        wawawawaa,
-        jump_up,
-        jump_down,
-        power_up,
-        power_down
+    export enum enStepperType {
+        //% blockId="S24BYJ48" block="24BYJ-48"
+        S24BYJ48 = 1,
+        //% blockId="S28BYJ48" block="28BYJ-48"
+        S28BYJ48 = 2
     }
-    
 
-    
     export enum enSteppers {
         B1 = 0x1,
         B2 = 0x2
     }
-    export enum enPos { 
+
+    export enum enPos {
         //% blockId="forward" block="forward"
         forward = 1,
         //% blockId="reverse" block="reverse"
@@ -95,9 +83,8 @@ namespace zctxcode {
         //% blockId="T5B0" block="5"
         T5B0 = 1800
     }
-    
+
     export enum enServo {
-        
         S1 = 0,
         S2,
         S3,
@@ -107,6 +94,7 @@ namespace zctxcode {
         S7,
         S8
     }
+
     export enum enMotors {
         M1 = 8,
         M2 = 10,
@@ -170,6 +158,13 @@ namespace zctxcode {
         pins.i2cWriteBuffer(PCA9685_ADD, buf);
     }
 
+    function getStepperRevMs(model: enStepperType): number {
+        if (model == enStepperType.S24BYJ48) {
+            return STP_REV_MS_24BYJ48;
+        }
+        return STP_REV_MS_28BYJ48;
+    }
+
     function setStepper(index: number, dir: boolean): void {
         if (index == enSteppers.B1) {
             if (dir) {
@@ -198,53 +193,31 @@ namespace zctxcode {
         }
     }
 
+    function stopStepper(index: enSteppers): void {
+        if (index == enSteppers.B1) {
+            stopMotor(enMotors.M1);
+            stopMotor(enMotors.M2);
+        } else {
+            stopMotor(enMotors.M3);
+            stopMotor(enMotors.M4);
+        }
+    }
+
     function stopMotor(index: number) {
         setPwm(index, 0, 0);
         setPwm(index + 1, 0, 0);
     }
 
-    
-    //% blockId=zctxcode_Music block="Music|%index"
-    //% weight=98
-    //% blockGap=10
-    //% name.fieldEditor="gridpicker" name.fieldOptions.columns=4
-    export function Music(index: enMusic): void {
-        switch (index) {
-            case enMusic.dadadum: music.beginMelody(music.builtInMelody(Melodies.Dadadadum), MelodyOptions.Once); break;
-            case enMusic.birthday: music.beginMelody(music.builtInMelody(Melodies.Birthday), MelodyOptions.Once); break;
-            case enMusic.entertainer: music.beginMelody(music.builtInMelody(Melodies.Entertainer), MelodyOptions.Once); break;
-            case enMusic.prelude: music.beginMelody(music.builtInMelody(Melodies.Prelude), MelodyOptions.Once); break;
-            case enMusic.ode: music.beginMelody(music.builtInMelody(Melodies.Ode), MelodyOptions.Once); break;
-            case enMusic.nyan: music.beginMelody(music.builtInMelody(Melodies.Nyan), MelodyOptions.Once); break;
-            case enMusic.ringtone: music.beginMelody(music.builtInMelody(Melodies.Ringtone), MelodyOptions.Once); break;
-            case enMusic.funk: music.beginMelody(music.builtInMelody(Melodies.Funk), MelodyOptions.Once); break;
-            case enMusic.blues: music.beginMelody(music.builtInMelody(Melodies.Blues), MelodyOptions.Once); break;
-            case enMusic.wedding: music.beginMelody(music.builtInMelody(Melodies.Wedding), MelodyOptions.Once); break;
-            case enMusic.funereal: music.beginMelody(music.builtInMelody(Melodies.Funeral), MelodyOptions.Once); break;
-            case enMusic.punchline: music.beginMelody(music.builtInMelody(Melodies.Punchline), MelodyOptions.Once); break;
-            case enMusic.baddy: music.beginMelody(music.builtInMelody(Melodies.Baddy), MelodyOptions.Once); break;
-            case enMusic.chase: music.beginMelody(music.builtInMelody(Melodies.Chase), MelodyOptions.Once); break;
-            case enMusic.ba_ding: music.beginMelody(music.builtInMelody(Melodies.BaDing), MelodyOptions.Once); break;
-            case enMusic.wawawawaa: music.beginMelody(music.builtInMelody(Melodies.Wawawawaa), MelodyOptions.Once); break;
-            case enMusic.jump_up: music.beginMelody(music.builtInMelody(Melodies.JumpUp), MelodyOptions.Once); break;
-            case enMusic.jump_down: music.beginMelody(music.builtInMelody(Melodies.JumpDown), MelodyOptions.Once); break;
-            case enMusic.power_up: music.beginMelody(music.builtInMelody(Melodies.PowerUp), MelodyOptions.Once); break;
-            case enMusic.power_down: music.beginMelody(music.builtInMelody(Melodies.PowerDown), MelodyOptions.Once); break;
-        }
-    }
-    
     //% blockId=zctxcode_Servo block="Servo(180°)|num %num|value %value"
     //% weight=97
     //% blockGap=10
     //% num.min=1 num.max=4 value.min=0 value.max=180
     //% name.fieldEditor="gridpicker" name.fieldOptions.columns=20
     export function Servo(num: enServo, value: number): void {
-
         // 50hz: 20,000 us
         let us = (value * 1800 / 180 + 600); // 0.6 ~ 2.4
         let pwm = us * 4096 / 20000;
         setPwm(num, 0, pwm);
-
     }
 
     //% blockId=zctxcode_Servo2 block="Servo(270°)|num %num|value %value"
@@ -253,13 +226,11 @@ namespace zctxcode {
     //% num.min=1 num.max=4 value.min=0 value.max=270
     //% name.fieldEditor="gridpicker" name.fieldOptions.columns=20
     export function Servo2(num: enServo, value: number): void {
-
         // 50hz: 20,000 us
         let newvalue = Math.map(value, 0, 270, 0, 180);
         let us = (newvalue * 1800 / 180 + 600); // 0.6 ~ 2.4
         let pwm = us * 4096 / 20000;
         setPwm(num, 0, pwm);
-
     }
 
     //% blockId=zctxcode_Servo3 block="Servo(360°)|num %num|pos %pos|value %value"
@@ -268,28 +239,22 @@ namespace zctxcode {
     //% num.min=1 num.max=4 value.min=0 value.max=90
     //% name.fieldEditor="gridpicker" name.fieldOptions.columns=20
     export function Servo3(num: enServo, pos: enPos, value: number): void {
-
         // 50hz: 20,000 us
-        
         if (pos == enPos.stop) {
             let us = (86 * 1800 / 180 + 600); // 0.6 ~ 2.4
             let pwm = us * 4096 / 20000;
             setPwm(num, 0, pwm);
-        }
-        else if(pos == enPos.forward){ //0-90 -> 90 - 0
-            let us = ((90-value) * 1800 / 180 + 600); // 0.6 ~ 2.4
+        } else if (pos == enPos.forward) { // 0-90 -> 90 - 0
+            let us = ((90 - value) * 1800 / 180 + 600); // 0.6 ~ 2.4
+            let pwm = us * 4096 / 20000;
+            setPwm(num, 0, pwm);
+        } else if (pos == enPos.reverse) { // 0-90 -> 90 - 180
+            let us = ((90 + value) * 1800 / 180 + 600); // 0.6 ~ 2.4
             let pwm = us * 4096 / 20000;
             setPwm(num, 0, pwm);
         }
-        else if(pos == enPos.reverse){ //0-90 -> 90 -180
-            let us = ((90+value) * 1800 / 180 + 600); // 0.6 ~ 2.4
-            let pwm = us * 4096 / 20000;
-            setPwm(num, 0, pwm);
-        }
-
-       
-
     }
+
     //% blockId=zctxcode_MotorRun block="Motor|%index|speed(-255~255) %speed"
     //% weight=93
     //% speed.min=-255 speed.max=255
@@ -308,9 +273,8 @@ namespace zctxcode {
 
         let a = index
         let b = index + 1
-        
-        if (a > 10)
-        {
+
+        if (a > 10) {
             if (speed >= 0) {
                 setPwm(a, 0, speed)
                 setPwm(b, 0, 0)
@@ -318,8 +282,7 @@ namespace zctxcode {
                 setPwm(a, 0, 0)
                 setPwm(b, 0, -speed)
             }
-        }
-        else { 
+        } else {
             if (speed >= 0) {
                 setPwm(b, 0, speed)
                 setPwm(a, 0, 0)
@@ -328,9 +291,7 @@ namespace zctxcode {
                 setPwm(a, 0, -speed)
             }
         }
-        
     }
-    
 
     //% blockId=zctxcode_MotorRunDual block="Motor|%motor1|speed %speed1|%motor2|speed %speed2"
     //% weight=92
@@ -343,18 +304,6 @@ namespace zctxcode {
         MotorRun(motor2, speed2);
     }
 
-    //% blockId=zctxcode_Stepper24Degree block="Stepper Motor(24BYJ-48) |%index|degree %degree"
-    //% weight=90
-    export function StepperDegree(index: enSteppers, degree: number): void {
-        if (!initialized) {
-            initPCA9685()
-        }
-        setStepper(index, degree > 0);
-        degree = Math.abs(degree);
-        basic.pause(10240 * degree / 360);
-        MotorStopAll()
-    }
-
     //% blockId=zctxcode_MotorStopAll block="Motor Stop All"
     //% weight=91
     //% blockGap=50
@@ -362,40 +311,63 @@ namespace zctxcode {
         if (!initialized) {
             initPCA9685()
         }
-        
+
         stopMotor(enMotors.M1);
         stopMotor(enMotors.M2);
         stopMotor(enMotors.M3);
         stopMotor(enMotors.M4);
-        
     }
 
-    //% blockId=zctxcode_Stepper24Turn block="Stepper Motor(24BYJ-48) |%index|turn %turn|circle"
-    //% weight=89
-    export function StepperTurn(index: enSteppers, turn: enTurns): void {
-        let degree = turn;
-        StepperDegree(index, degree);
-    }
-
-    //% blockId=zctxcode_StepperDual block="Dual Stepper Motor(Degree) |M1 %degree1| M2 %degree2"
-    //% weight=88
-    export function StepperDual(degree1: number, degree2: number): void {
+    //% blockId=zctxcode_StepperModelDegree block="Stepper Motor|%model|%index|degree %degree"
+    //% weight=90
+    export function StepperDegree(model: enStepperType, index: enSteppers, degree: number): void {
         if (!initialized) {
             initPCA9685()
         }
-        setStepper(1, degree1 > 0);
-        setStepper(2, degree2 > 0);
+        if (degree == 0) {
+            stopStepper(index);
+            return;
+        }
+        let revMs = getStepperRevMs(model);
+        setStepper(index, degree > 0);
+        degree = Math.abs(degree);
+        basic.pause(revMs * degree / 360);
+        stopStepper(index);
+    }
+
+    //% blockId=zctxcode_StepperModelTurn block="Stepper Motor|%model|%index|turn %turn|circle"
+    //% weight=89
+    export function StepperTurn(model: enStepperType, index: enSteppers, turn: enTurns): void {
+        let degree = turn;
+        StepperDegree(model, index, degree);
+    }
+
+    //% blockId=zctxcode_StepperModelDual block="Dual Stepper Motor|%model|B1 %degree1|B2 %degree2"
+    //% weight=88
+    export function StepperDual(model: enStepperType, degree1: number, degree2: number): void {
+        if (!initialized) {
+            initPCA9685()
+        }
+        let revMs = getStepperRevMs(model);
+        if (degree1 != 0) {
+            setStepper(enSteppers.B1, degree1 > 0);
+        } else {
+            stopStepper(enSteppers.B1);
+        }
+        if (degree2 != 0) {
+            setStepper(enSteppers.B2, degree2 > 0);
+        } else {
+            stopStepper(enSteppers.B2);
+        }
         degree1 = Math.abs(degree1);
         degree2 = Math.abs(degree2);
-        basic.pause(10240 * Math.min(degree1, degree2) / 360);
+        basic.pause(revMs * Math.min(degree1, degree2) / 360);
         if (degree1 > degree2) {
-            stopMotor(enMotors.M3);
-            stopMotor(enMotors.M4);
-            basic.pause(10240 * (degree1 - degree2) / 360);
+            stopStepper(enSteppers.B2);
+            basic.pause(revMs * (degree1 - degree2) / 360);
         } else {
-            stopMotor(enMotors.M1);
-            stopMotor(enMotors.M2);
-            basic.pause(10240 * (degree2 - degree1) / 360);
+            stopStepper(enSteppers.B1);
+            basic.pause(revMs * (degree2 - degree1) / 360);
         }
 
         MotorStopAll()
