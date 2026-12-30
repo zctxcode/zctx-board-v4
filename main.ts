@@ -38,12 +38,11 @@ namespace zctxcode {
     const STP_CHD_L = 3071
     const STP_CHD_H = 1023
 
-    // 50Hz 硬件四相波每圈耗时（微秒）：
-    // prescale=121 对应理论频率 50.0288Hz
-    // 24BYJ-48 (1:64): 512 周期 -> 10234105 us
-    // 28BYJ-48 (63.68395:1): 509.47 周期 -> 10183566 us
-    const STP_REV_US_24BYJ48 = 10234105
-    const STP_REV_US_28BYJ48 = 10183566
+    // 50Hz 硬件四相波每圈耗时（微秒），已按实板 PCA9685 实际晶振频偏（340/360，约 26.47MHz / 52.97Hz）标定：
+    // 24BYJ-48 (1:64 标准齿比): 10234105 * 340 / 360 = 9665544 us
+    // 28BYJ-48 (63.68395:1 实测齿比): 10183566 * 340 / 360 = 9617812 us
+    const STP_REV_US_24BYJ48 = 9665544
+    const STP_REV_US_28BYJ48 = 9617812
 
     let initialized = false
     let stepperCal24 = 100
