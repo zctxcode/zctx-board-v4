@@ -1,7 +1,7 @@
 {
     "name": "zctx-board-v4",
-    "version": "1.4.0",
-    "description": "zctxcode expansion board extension for micro:bit (servo, DC motor, 24BYJ-48 stepper, PWM)",
+    "version": "2.0.0",
+    "description": "zctxcode expansion board extension for micro:bit (PCA9685 servo, DC motor, 24BYJ-48 stepper, PWM)",
     "icon": "https://raw.githubusercontent.com/zctxcode/zctx-board-v4/main/icon.png",
     "license": "MIT",
     "dependencies": {
@@ -17,10 +17,6 @@
         "test.ts"
     ],
     "public": true,
-    "targetVersions": {
-        "target": "6.0.28",
-        "targetId": "microbit"
-    },
     "supportedTargets": [
         "microbit"
     ],
