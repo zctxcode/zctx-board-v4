@@ -38,11 +38,13 @@ namespace zctxcode {
     const STP_CHD_L = 3071
     const STP_CHD_H = 1023
 
-    // 50Hz 硬件四相波每圈耗时（微秒），均基于未缩放原始基准（v2.5.0）单次实测标定：
-    // 24BYJ-48: 实测 +360° 后回退 16°（344/360）-> 10234105 * 344 / 360 = 9779256 us
-    // 28BYJ-48: 实测 +360° 后回退 20°（340/360）-> 10183566 * 340 / 360 = 9617812 us
-    const STP_REV_US_24BYJ48 = 9779256
-    const STP_REV_US_28BYJ48 = 9617812
+    // 50Hz 硬件四相波纯旋转每圈耗时（微秒）与单次启停补偿（微秒）：
+    // 由 15次×2°(30°) 与 1次×24° 实测一致反推出单次启停相位损耗约 11000 us (11ms)
+    // 24BYJ-48: 结合 v2.7.0 实测补 +24°/15×2° 与 v2.5.0 回退 -16° 交叉标定 -> 纯转 9830000 us (+11000 = 9841000 us/单次360°)
+    // 28BYJ-48: 保持单次 360° 总时长 9617812 us 不变 -> 纯转 9606812 us (+11000 = 9617812 us/单次360°)
+    const STP_REV_US_24BYJ48 = 9830000
+    const STP_REV_US_28BYJ48 = 9606812
+    const STP_START_COMP_US = 11000
 
     let initialized = false
     let stepperCal24 = 100
@@ -340,7 +342,7 @@ namespace zctxcode {
             stopStepper(index);
             return;
         }
-        let durationUs = getStepperRevUs(model) * Math.abs(degree) / 360;
+        let durationUs = getStepperRevUs(model) * Math.abs(degree) / 360 + STP_START_COMP_US;
         setStepper(index, degree > 0);
         pauseUs(durationUs);
         stopStepper(index);
@@ -360,8 +362,8 @@ namespace zctxcode {
             initPCA9685()
         }
         let revUs = getStepperRevUs(model);
-        let dur1 = revUs * Math.abs(degree1) / 360;
-        let dur2 = revUs * Math.abs(degree2) / 360;
+        let dur1 = degree1 == 0 ? 0 : (revUs * Math.abs(degree1) / 360 + STP_START_COMP_US);
+        let dur2 = degree2 == 0 ? 0 : (revUs * Math.abs(degree2) / 360 + STP_START_COMP_US);
         if (dur1 == 0 && dur2 == 0) {
             stopStepper(enSteppers.B1);
             stopStepper(enSteppers.B2);
