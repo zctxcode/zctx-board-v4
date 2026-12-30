@@ -2,24 +2,17 @@
 
 ![zctx-board-v4](./icon.png)
 
-Expansion board extension for micro:bit by **zctxcode** (servo, DC motor, 24BYJ-48 / 28BYJ-48 stepper motor, PWM).
-
-NeoPixel / RGB LED features are maintained separately in `zctx-neopixel`:
-https://github.com/zctxcode/zctx-neopixel
+zctxcode V4 驱动板扩展（舵机、直流电机、24BYJ-48 / 28BYJ-48 精确步进电机、PWM）。
 
 ## Use as Extension
 
-This repository can be added as an **extension** in MakeCode.
-
 * open [https://makecode.microbit.org/](https://makecode.microbit.org/)
-* click on **New Project**
-* click on **Extensions** under the gearwheel menu
+* click on **New Project** -> **Extensions**
 * search for **https://github.com/zctxcode/zctx-board-v4** and import
 
 ## Author & License
 
-Author: **zctxcode**  
-License: MIT
+Author: **zctxcode** · License: MIT
 
 ## Supported targets
 
