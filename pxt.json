@@ -1,6 +1,6 @@
 {
-    "name": "zctxcode",
-    "version": "1.3.0",
+    "name": "zctx-board-v4",
+    "version": "1.4.0",
     "description": "zctxcode expansion board extension for micro:bit (servo, DC motor, 24BYJ-48 stepper, PWM)",
     "icon": "https://raw.githubusercontent.com/zctxcode/zctx-board-v4/main/icon.png",
     "license": "MIT",
@@ -10,8 +10,8 @@
     "files": [
         "README.md",
         "main.ts",
-        "_locales/zh-cn/zctxcode-strings.json",
-        "_locales/zh-tw/zctxcode-strings.json"
+        "_locales/zh-cn/zctx-board-v4-strings.json",
+        "_locales/zh-tw/zctx-board-v4-strings.json"
     ],
     "testFiles": [
         "test.ts"
