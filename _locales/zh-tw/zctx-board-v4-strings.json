@@ -9,6 +9,7 @@
   "zctxcode.StepperDegree|block": "步進電機|%model|%index|角度 %degree",
   "zctxcode.StepperTurn|block": "步進電機|%model|%index|轉 %turn|圈數",
   "zctxcode.StepperDual|block": "雙步進電機|%model|角度|B1 %degree1|B2 %degree2",
+  "zctxcode.StepperCalibrate|block": "步進電機校準|%model|比例 %percent|\\%",
   "zctxcode.enStepperType.S24BYJ48|block": "24BYJ-48",
   "zctxcode.enStepperType.S28BYJ48|block": "28BYJ-48",
   "zctxcode.enPos.forward|block": "正轉",

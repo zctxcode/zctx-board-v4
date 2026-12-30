@@ -26,25 +26,29 @@ namespace zctxcode {
 
     const PRESCALE = 0xFE
 
-    // 4 拍双相励磁整步序列（与原 PCA9685 50Hz 四相波转向 100% 一致）
-    // bit0~bit3 依次对应 B1(ch8..ch11) 或 B2(ch12..ch15)
-    const STEP_SEQ = [0x03, 0x06, 0x0C, 0x09]
+    // 50Hz 硬件四相错峰方波参数（与原驱动转向与速度完全一致，200步/秒）
+    const STP_CHA_L = 2047
+    const STP_CHA_H = 4095
 
-    // 每转 360° 整步数（4 拍双相励磁）：
-    // 28BYJ-48 实测齿比 63.68395:1 -> 32 * 63.68395 = 2037.89 ≈ 2038 步/圈
-    // 24BYJ-48 默认 1:64 标准齿比 -> 2048 步/圈（若实测为 1:16 改为 512，1:32 改为 1024）
-    const STP_STEPS_24BYJ48 = 2048
-    const STP_STEPS_28BYJ48 = 2038
+    const STP_CHB_L = 1
+    const STP_CHB_H = 2047
 
-    // 单步附加微秒延时（17 字节 I2C 传输约 1.5ms，加 3300us 约 4.8ms/步 ≈ 208步/秒，平稳防丢步）
-    const STP_STEP_DELAY_US = 3300
-    const STP_DUAL_DELAY_US = 1800
+    const STP_CHC_L = 1023
+    const STP_CHC_H = 3071
+
+    const STP_CHD_L = 3071
+    const STP_CHD_H = 1023
+
+    // prescale=121 时理论频率为 25MHz/(4096*122)=50.0288Hz（周期 19.9885ms）：
+    // 24BYJ-48（1:64 标准齿比）：512 周期 / 50.0288Hz = 10,234,105 us
+    // 28BYJ-48（实测 63.68395:1 齿比）：509.4716 周期 / 50.0288Hz = 10,183,566 us
+    const STP_REV_US_24BYJ48 = 10234105
+    const STP_REV_US_28BYJ48 = 10183566
 
     let initialized = false
-    let stepperPhaseB1 = 0
-    let stepperPhaseB2 = 0
-    let stepperRemB1 = 0
-    let stepperRemB2 = 0
+    let stepperCal24 = 100
+    let stepperCal28 = 100
+    let stepperBurstBuf = pins.createBuffer(17)
 
     export enum enStepperType {
         //% blockId="S24BYJ48" block="24BYJ-48"
@@ -157,40 +161,88 @@ namespace zctxcode {
         pins.i2cWriteBuffer(PCA9685_ADD, buf);
     }
 
-    function getStepperStepsPerRev(model: enStepperType): number {
-        if (model == enStepperType.S24BYJ48) {
-            return STP_STEPS_24BYJ48;
-        }
-        return STP_STEPS_28BYJ48;
+    function writeChInBurst(slot: number, on: number, off: number): void {
+        let pos = 1 + slot * 4;
+        stepperBurstBuf[pos] = on & 0xff;
+        stepperBurstBuf[pos + 1] = (on >> 8) & 0xff;
+        stepperBurstBuf[pos + 2] = off & 0xff;
+        stepperBurstBuf[pos + 3] = (off >> 8) & 0xff;
     }
 
     /**
-     * 通过 PCA9685 FULL-ON / FULL-OFF 在单次 17 字节 I2C 传输中原子切换 4 相线圈，
-     * 彻底消除 PCA9685 内部 RC 晶振频偏与 basic.pause 计时误差。
+     * 单次 17 字节 I2C 原子写入 4 路 PWM 相位寄存器，消除 4 路逐个写入的启动时差。
+     * B1 对应 ch8..ch11，B2 对应 ch12..ch15，相序与原驱动完全一致。
      */
-    function writeStepperCoils(baseCh: number, mask: number): void {
-        let buf = pins.createBuffer(17);
-        buf[0] = LED0_ON_L + 4 * baseCh;
-        for (let i = 0; i < 4; i++) {
-            let off = 1 + i * 4;
-            if ((mask & (1 << i)) != 0) {
-                buf[off] = 0x00;
-                buf[off + 1] = 0x10; // FULL ON
-                buf[off + 2] = 0x00;
-                buf[off + 3] = 0x00;
+    function setStepper(index: number, dir: boolean): void {
+        if (index == enSteppers.B1) {
+            stepperBurstBuf[0] = LED0_ON_L + 4 * 8;
+            if (dir) {
+                // ch8=D, ch9=B, ch10=C, ch11=A
+                writeChInBurst(0, STP_CHD_L, STP_CHD_H);
+                writeChInBurst(1, STP_CHB_L, STP_CHB_H);
+                writeChInBurst(2, STP_CHC_L, STP_CHC_H);
+                writeChInBurst(3, STP_CHA_L, STP_CHA_H);
             } else {
-                buf[off] = 0x00;
-                buf[off + 1] = 0x00;
-                buf[off + 2] = 0x00;
-                buf[off + 3] = 0x10; // FULL OFF
+                // ch8=A, ch9=C, ch10=B, ch11=D
+                writeChInBurst(0, STP_CHA_L, STP_CHA_H);
+                writeChInBurst(1, STP_CHC_L, STP_CHC_H);
+                writeChInBurst(2, STP_CHB_L, STP_CHB_H);
+                writeChInBurst(3, STP_CHD_L, STP_CHD_H);
+            }
+        } else {
+            stepperBurstBuf[0] = LED0_ON_L + 4 * 12;
+            if (dir) {
+                // ch12=A, ch13=C, ch14=B, ch15=D
+                writeChInBurst(0, STP_CHA_L, STP_CHA_H);
+                writeChInBurst(1, STP_CHC_L, STP_CHC_H);
+                writeChInBurst(2, STP_CHB_L, STP_CHB_H);
+                writeChInBurst(3, STP_CHD_L, STP_CHD_H);
+            } else {
+                // ch12=D, ch13=B, ch14=C, ch15=A
+                writeChInBurst(0, STP_CHD_L, STP_CHD_H);
+                writeChInBurst(1, STP_CHB_L, STP_CHB_H);
+                writeChInBurst(2, STP_CHC_L, STP_CHC_H);
+                writeChInBurst(3, STP_CHA_L, STP_CHA_H);
             }
         }
-        pins.i2cWriteBuffer(PCA9685_ADD, buf);
+        pins.i2cWriteBuffer(PCA9685_ADD, stepperBurstBuf);
     }
 
+    /**
+     * 单次 17 字节 I2C 原子关断对应步进电机的 4 路线圈（FULL OFF），避免断电不同步与误停另一路电机。
+     */
     function stopStepper(index: enSteppers): void {
-        let baseCh = index == enSteppers.B1 ? 8 : 12;
-        writeStepperCoils(baseCh, 0);
+        stepperBurstBuf[0] = LED0_ON_L + 4 * (index == enSteppers.B1 ? 8 : 12);
+        for (let i = 0; i < 4; i++) {
+            writeChInBurst(i, 0, 0x1000);
+        }
+        pins.i2cWriteBuffer(PCA9685_ADD, stepperBurstBuf);
+    }
+
+    function getStepperRevUs(model: enStepperType): number {
+        if (model == enStepperType.S24BYJ48) {
+            return STP_REV_US_24BYJ48 * stepperCal24 / 100;
+        }
+        return STP_REV_US_28BYJ48 * stepperCal28 / 100;
+    }
+
+    /**
+     * 微秒级高精度延时：主体使用 basic.pause 保持系统响应，尾部用 waitMicros 精准收尾，
+     * 彻底消除 basic.pause 的 6ms 调度节拍量化误差。
+     */
+    function waitUntilMicros(targetUs: number): void {
+        while (true) {
+            let rem = targetUs - input.runningTimeMicros();
+            if (rem <= 0) {
+                break;
+            }
+            if (rem > 14000) {
+                basic.pause(Math.idiv(rem - 10000, 1000));
+            } else {
+                control.waitMicros(rem);
+                break;
+            }
+        }
     }
 
     function stopMotor(index: number) {
@@ -314,54 +366,14 @@ namespace zctxcode {
         if (!initialized) {
             initPCA9685();
         }
-        let isB1 = (index == enSteppers.B1);
-        let baseCh = isB1 ? 8 : 12;
-        let stepsPerRev = getStepperStepsPerRev(model);
-
-        // 累加亚步小数余量，消除小角度循环时的累计舍入误差
-        let exactSteps = degree * stepsPerRev / 360;
-        let totalSteps = exactSteps + (isB1 ? stepperRemB1 : stepperRemB2);
-        let steps = Math.round(totalSteps);
-        if (isB1) {
-            stepperRemB1 = totalSteps - steps;
-        } else {
-            stepperRemB2 = totalSteps - steps;
-        }
-
-        if (steps == 0) {
+        if (degree == 0) {
             stopStepper(index);
             return;
         }
-
-        let dir = steps > 0;
-        let count = Math.abs(steps);
-        // B1 正转相位 +1、反转 -1(即 +3 mod 4)；B2 相反，与原驱动转向完全一致
-        let delta = isB1 ? (dir ? 1 : 3) : (dir ? 3 : 1);
-        let phase = isB1 ? stepperPhaseB1 : stepperPhaseB2;
-
-        // 轻锁当前相位 4ms，避免停机再启动时跳步
-        writeStepperCoils(baseCh, STEP_SEQ[phase]);
-        control.waitMicros(4000);
-
-        for (let i = 0; i < count; i++) {
-            phase = (phase + delta) & 3;
-            writeStepperCoils(baseCh, STEP_SEQ[phase]);
-            // 前 4 步软启动延时，防止惯性丢步
-            let delayUs = i < 4 ? (STP_STEP_DELAY_US + 2000) : STP_STEP_DELAY_US;
-            control.waitMicros(delayUs);
-            if ((i & 15) == 15) {
-                basic.pause(0);
-            }
-        }
-
-        if (isB1) {
-            stepperPhaseB1 = phase;
-        } else {
-            stepperPhaseB2 = phase;
-        }
-
-        // 末端保持 15ms 稳定到位后再断电，防止惯性过冲
-        basic.pause(15);
+        let durationUs = Math.round(getStepperRevUs(model) * Math.abs(degree) / 360);
+        setStepper(index, degree > 0);
+        let targetUs = input.runningTimeMicros() + durationUs;
+        waitUntilMicros(targetUs);
         stopStepper(index);
     }
 
@@ -378,74 +390,71 @@ namespace zctxcode {
         if (!initialized) {
             initPCA9685();
         }
-        let stepsPerRev = getStepperStepsPerRev(model);
+        let revUs = getStepperRevUs(model);
+        let dur1 = Math.round(revUs * Math.abs(degree1) / 360);
+        let dur2 = Math.round(revUs * Math.abs(degree2) / 360);
 
-        let exact1 = degree1 * stepsPerRev / 360 + stepperRemB1;
-        let steps1 = Math.round(exact1);
-        stepperRemB1 = exact1 - steps1;
-
-        let exact2 = degree2 * stepsPerRev / 360 + stepperRemB2;
-        let steps2 = Math.round(exact2);
-        stepperRemB2 = exact2 - steps2;
-
-        let abs1 = Math.abs(steps1);
-        let abs2 = Math.abs(steps2);
-        let maxSteps = Math.max(abs1, abs2);
-
-        if (maxSteps == 0) {
+        if (dur1 == 0 && dur2 == 0) {
             stopStepper(enSteppers.B1);
             stopStepper(enSteppers.B2);
             return;
         }
-
-        let delta1 = steps1 > 0 ? 1 : 3;
-        let delta2 = steps2 > 0 ? 3 : 1;
-
-        if (abs1 > 0) {
-            writeStepperCoils(8, STEP_SEQ[stepperPhaseB1]);
+        if (dur1 > 0) {
+            setStepper(enSteppers.B1, degree1 > 0);
         } else {
             stopStepper(enSteppers.B1);
         }
-        if (abs2 > 0) {
-            writeStepperCoils(12, STEP_SEQ[stepperPhaseB2]);
+        if (dur2 > 0) {
+            setStepper(enSteppers.B2, degree2 > 0);
         } else {
             stopStepper(enSteppers.B2);
         }
-        control.waitMicros(4000);
 
-        for (let i = 0; i < maxSteps; i++) {
-            let active = 0;
-            if (i < abs1) {
-                stepperPhaseB1 = (stepperPhaseB1 + delta1) & 3;
-                writeStepperCoils(8, STEP_SEQ[stepperPhaseB1]);
-                active++;
-            } else if (i == abs1 && abs1 > 0) {
-                stopStepper(enSteppers.B1);
-            }
-
-            if (i < abs2) {
-                stepperPhaseB2 = (stepperPhaseB2 + delta2) & 3;
-                writeStepperCoils(12, STEP_SEQ[stepperPhaseB2]);
-                active++;
-            } else if (i == abs2 && abs2 > 0) {
-                stopStepper(enSteppers.B2);
-            }
-
-            let baseDelay = active == 2 ? STP_DUAL_DELAY_US : STP_STEP_DELAY_US;
-            let delayUs = i < 4 ? (baseDelay + 2000) : baseDelay;
-            control.waitMicros(delayUs);
-            if ((i & 15) == 15) {
-                basic.pause(0);
-            }
+        let startUs = input.runningTimeMicros();
+        if (dur1 == 0) {
+            waitUntilMicros(startUs + dur2);
+            stopStepper(enSteppers.B2);
+        } else if (dur2 == 0) {
+            waitUntilMicros(startUs + dur1);
+            stopStepper(enSteppers.B1);
+        } else if (dur1 < dur2) {
+            waitUntilMicros(startUs + dur1);
+            stopStepper(enSteppers.B1);
+            waitUntilMicros(startUs + dur2);
+            stopStepper(enSteppers.B2);
+        } else if (dur2 < dur1) {
+            waitUntilMicros(startUs + dur2);
+            stopStepper(enSteppers.B2);
+            waitUntilMicros(startUs + dur1);
+            stopStepper(enSteppers.B1);
+        } else {
+            waitUntilMicros(startUs + dur1);
+            stopStepper(enSteppers.B1);
+            stopStepper(enSteppers.B2);
         }
+    }
 
-        basic.pause(15);
-        stopStepper(enSteppers.B1);
-        stopStepper(enSteppers.B2);
+    /**
+     * 校准步进电机角度比例（默认 100%，如实测转多了 5% 可设为 95%，转少了 5% 可设为 105%）
+     */
+    //% blockId=zctxcode_StepperCalibrate block="Stepper Calibrate|%model|scale %percent|\%"
+    //% weight=87
+    //% percent.min=20 percent.max=200 percent.defl=100
+    export function StepperCalibrate(model: enStepperType, percent: number): void {
+        if (percent < 20) {
+            percent = 20;
+        } else if (percent > 200) {
+            percent = 200;
+        }
+        if (model == enStepperType.S24BYJ48) {
+            stepperCal24 = percent;
+        } else {
+            stepperCal28 = percent;
+        }
     }
 
     //% blockId=zctxcode_PWMOFF block="PWM OFF|%index"
-    //% weight=87
+    //% weight=86
     export function PWMOFF(index: number): void {
         setPwm(index, 0, 0);
     }
