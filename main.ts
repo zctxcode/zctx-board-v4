@@ -2,7 +2,7 @@
 Copyright (C): 2021-2026, yulin Blue Origin
 modified from liusen
 load dependency
-"zctxcode": "github:zctxcode/zctx-board-v4#v1.2.0"
+"zctxcode": "github:zctxcode/zctx-board-v4"
 
 Hardware audit notes (preserve original driver behavior until real-board check):
 1. enMotors uses M1=14, M2=16, M3=18, M4=20, while setPwm drops channel < 0 or > 15 (M2/M3/M4 ignored).
