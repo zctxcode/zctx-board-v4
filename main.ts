@@ -48,7 +48,6 @@ namespace zctxcode {
     let initialized = false
     let stepperCal24 = 100
     let stepperCal28 = 100
-    let stepperBurstBuf = pins.createBuffer(17)
 
     export enum enStepperType {
         //% blockId="S24BYJ48" block="24BYJ-48"
@@ -161,12 +160,12 @@ namespace zctxcode {
         pins.i2cWriteBuffer(PCA9685_ADD, buf);
     }
 
-    function writeChInBurst(slot: number, on: number, off: number): void {
+    function writeChInBuf(buf: Buffer, slot: number, on: number, off: number): void {
         let pos = 1 + slot * 4;
-        stepperBurstBuf[pos] = on & 0xff;
-        stepperBurstBuf[pos + 1] = (on >> 8) & 0xff;
-        stepperBurstBuf[pos + 2] = off & 0xff;
-        stepperBurstBuf[pos + 3] = (off >> 8) & 0xff;
+        buf[pos] = on & 0xff;
+        buf[pos + 1] = (on >> 8) & 0xff;
+        buf[pos + 2] = off & 0xff;
+        buf[pos + 3] = (off >> 8) & 0xff;
     }
 
     /**
@@ -174,49 +173,47 @@ namespace zctxcode {
      * B1 对应 ch8..ch11，B2 对应 ch12..ch15，相序与原驱动完全一致。
      */
     function setStepper(index: number, dir: boolean): void {
+        let buf = pins.createBuffer(17);
         if (index == enSteppers.B1) {
-            stepperBurstBuf[0] = LED0_ON_L + 4 * 8;
+            buf[0] = LED0_ON_L + 4 * 8;
             if (dir) {
-                // ch8=D, ch9=B, ch10=C, ch11=A
-                writeChInBurst(0, STP_CHD_L, STP_CHD_H);
-                writeChInBurst(1, STP_CHB_L, STP_CHB_H);
-                writeChInBurst(2, STP_CHC_L, STP_CHC_H);
-                writeChInBurst(3, STP_CHA_L, STP_CHA_H);
+                writeChInBuf(buf, 0, STP_CHD_L, STP_CHD_H);
+                writeChInBuf(buf, 1, STP_CHB_L, STP_CHB_H);
+                writeChInBuf(buf, 2, STP_CHC_L, STP_CHC_H);
+                writeChInBuf(buf, 3, STP_CHA_L, STP_CHA_H);
             } else {
-                // ch8=A, ch9=C, ch10=B, ch11=D
-                writeChInBurst(0, STP_CHA_L, STP_CHA_H);
-                writeChInBurst(1, STP_CHC_L, STP_CHC_H);
-                writeChInBurst(2, STP_CHB_L, STP_CHB_H);
-                writeChInBurst(3, STP_CHD_L, STP_CHD_H);
+                writeChInBuf(buf, 0, STP_CHA_L, STP_CHA_H);
+                writeChInBuf(buf, 1, STP_CHC_L, STP_CHC_H);
+                writeChInBuf(buf, 2, STP_CHB_L, STP_CHB_H);
+                writeChInBuf(buf, 3, STP_CHD_L, STP_CHD_H);
             }
         } else {
-            stepperBurstBuf[0] = LED0_ON_L + 4 * 12;
+            buf[0] = LED0_ON_L + 4 * 12;
             if (dir) {
-                // ch12=A, ch13=C, ch14=B, ch15=D
-                writeChInBurst(0, STP_CHA_L, STP_CHA_H);
-                writeChInBurst(1, STP_CHC_L, STP_CHC_H);
-                writeChInBurst(2, STP_CHB_L, STP_CHB_H);
-                writeChInBurst(3, STP_CHD_L, STP_CHD_H);
+                writeChInBuf(buf, 0, STP_CHA_L, STP_CHA_H);
+                writeChInBuf(buf, 1, STP_CHC_L, STP_CHC_H);
+                writeChInBuf(buf, 2, STP_CHB_L, STP_CHB_H);
+                writeChInBuf(buf, 3, STP_CHD_L, STP_CHD_H);
             } else {
-                // ch12=D, ch13=B, ch14=C, ch15=A
-                writeChInBurst(0, STP_CHD_L, STP_CHD_H);
-                writeChInBurst(1, STP_CHB_L, STP_CHB_H);
-                writeChInBurst(2, STP_CHC_L, STP_CHC_H);
-                writeChInBurst(3, STP_CHA_L, STP_CHA_H);
+                writeChInBuf(buf, 0, STP_CHD_L, STP_CHD_H);
+                writeChInBuf(buf, 1, STP_CHB_L, STP_CHB_H);
+                writeChInBuf(buf, 2, STP_CHC_L, STP_CHC_H);
+                writeChInBuf(buf, 3, STP_CHA_L, STP_CHA_H);
             }
         }
-        pins.i2cWriteBuffer(PCA9685_ADD, stepperBurstBuf);
+        pins.i2cWriteBuffer(PCA9685_ADD, buf);
     }
 
     /**
      * 单次 17 字节 I2C 原子关断对应步进电机的 4 路线圈（FULL OFF），避免断电不同步与误停另一路电机。
      */
     function stopStepper(index: enSteppers): void {
-        stepperBurstBuf[0] = LED0_ON_L + 4 * (index == enSteppers.B1 ? 8 : 12);
+        let buf = pins.createBuffer(17);
+        buf[0] = LED0_ON_L + 4 * (index == enSteppers.B1 ? 8 : 12);
         for (let i = 0; i < 4; i++) {
-            writeChInBurst(i, 0, 0x1000);
+            writeChInBuf(buf, i, 0, 0x1000);
         }
-        pins.i2cWriteBuffer(PCA9685_ADD, stepperBurstBuf);
+        pins.i2cWriteBuffer(PCA9685_ADD, buf);
     }
 
     function getStepperRevUs(model: enStepperType): number {
@@ -227,21 +224,29 @@ namespace zctxcode {
     }
 
     /**
-     * 微秒级高精度延时：主体使用 basic.pause 保持系统响应，尾部用 waitMicros 精准收尾，
-     * 彻底消除 basic.pause 的 6ms 调度节拍量化误差。
+     * 有界微秒级高精度延时（无死循环、防 runningTimeMicros 18 分钟溢出）：
+     * 主体使用 basic.pause 保持系统响应，尾部用 waitMicros 精准收尾，消除 6ms 调度节拍误差。
      */
-    function waitUntilMicros(targetUs: number): void {
-        while (true) {
-            let rem = targetUs - input.runningTimeMicros();
-            if (rem <= 0) {
-                break;
-            }
-            if (rem > 14000) {
-                basic.pause(Math.idiv(rem - 10000, 1000));
-            } else {
-                control.waitMicros(rem);
-                break;
-            }
+    function waitDurationUs(durationUs: number): void {
+        if (durationUs <= 0) {
+            return;
+        }
+        let startUs = input.runningTimeMicros();
+        let bulkMs = Math.idiv(durationUs, 1000) - 12;
+        if (bulkMs > 0) {
+            basic.pause(bulkMs);
+        }
+        let elapsed = input.runningTimeMicros() - startUs;
+        if (elapsed < 0) {
+            // runningTimeMicros 30 位计数回绕兜底
+            control.waitMicros(12000);
+            return;
+        }
+        let rem = durationUs - elapsed;
+        if (rem > 0 && rem < 25000) {
+            control.waitMicros(rem);
+        } else if (rem >= 25000) {
+            basic.pause(Math.idiv(rem, 1000));
         }
     }
 
@@ -372,8 +377,7 @@ namespace zctxcode {
         }
         let durationUs = Math.round(getStepperRevUs(model) * Math.abs(degree) / 360);
         setStepper(index, degree > 0);
-        let targetUs = input.runningTimeMicros() + durationUs;
-        waitUntilMicros(targetUs);
+        waitDurationUs(durationUs);
         stopStepper(index);
     }
 
@@ -410,34 +414,33 @@ namespace zctxcode {
             stopStepper(enSteppers.B2);
         }
 
-        let startUs = input.runningTimeMicros();
         if (dur1 == 0) {
-            waitUntilMicros(startUs + dur2);
+            waitDurationUs(dur2);
             stopStepper(enSteppers.B2);
         } else if (dur2 == 0) {
-            waitUntilMicros(startUs + dur1);
+            waitDurationUs(dur1);
             stopStepper(enSteppers.B1);
         } else if (dur1 < dur2) {
-            waitUntilMicros(startUs + dur1);
+            waitDurationUs(dur1);
             stopStepper(enSteppers.B1);
-            waitUntilMicros(startUs + dur2);
+            waitDurationUs(dur2 - dur1);
             stopStepper(enSteppers.B2);
         } else if (dur2 < dur1) {
-            waitUntilMicros(startUs + dur2);
+            waitDurationUs(dur2);
             stopStepper(enSteppers.B2);
-            waitUntilMicros(startUs + dur1);
+            waitDurationUs(dur1 - dur2);
             stopStepper(enSteppers.B1);
         } else {
-            waitUntilMicros(startUs + dur1);
+            waitDurationUs(dur1);
             stopStepper(enSteppers.B1);
             stopStepper(enSteppers.B2);
         }
     }
 
     /**
-     * 校准步进电机角度比例（默认 100%，如实测转多了 5% 可设为 95%，转少了 5% 可设为 105%）
+     * 校准步进电机角度比例（默认 100，如实测转多了 5% 可设为 95，转少了 5% 可设为 105）
      */
-    //% blockId=zctxcode_StepperCalibrate block="Stepper Calibrate|%model|scale %percent|\%"
+    //% blockId=zctxcode_StepperCalibrate block="Stepper Calibrate|%model|scale(default 100) %percent"
     //% weight=87
     //% percent.min=20 percent.max=200 percent.defl=100
     export function StepperCalibrate(model: enStepperType, percent: number): void {
