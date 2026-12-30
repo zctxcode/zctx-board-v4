@@ -1,9 +1,9 @@
 {
     "name": "zctxcode",
-    "version": "1.1.0",
-    "description": "zctxcode expansion board extension for micro:bit (servo, DC motor, 28BYJ-48 stepper, PWM)",
+    "version": "1.2.0",
+    "description": "zctxcode expansion board extension for micro:bit (servo, DC motor, 24BYJ-48 stepper, PWM)",
+    "icon": "https://raw.githubusercontent.com/zctxcode/zctx-board-v4/v1.2.0/icon.png",
     "license": "MIT",
-    "icon": "https://raw.githubusercontent.com/zctxcode/zctx-board-v4/main/icon.png",
     "dependencies": {
         "core": "*"
     },

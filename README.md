@@ -1,8 +1,8 @@
 # zctx-board-v4
 
-Standalone micro:bit expansion board extension for ZCTX (servo, DC motor, 28BYJ-48 stepper motor, PWM).
+Standalone micro:bit expansion board extension for ZCTX (servo, DC motor, 24BYJ-48 stepper motor, PWM).
 
-NeoPixel / RGB LED features have been separated into the independent `zctx-neopixel` extension:
+NeoPixel / RGB LED features are maintained separately in `zctx-neopixel`:
 https://github.com/zctxcode/zctx-neopixel
 
 ## Use as Extension

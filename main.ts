@@ -2,7 +2,15 @@
 Copyright (C): 2021-2026, yulin Blue Origin
 modified from liusen
 load dependency
-"zctxcode": "github:zctxcode/zctx-board-v4"
+"zctxcode": "github:zctxcode/zctx-board-v4#v1.2.0"
+
+Hardware audit notes (preserve original driver behavior until real-board check):
+1. enMotors uses M1=14, M2=16, M3=18, M4=20, while setPwm drops channel < 0 or > 15 (M2/M3/M4 ignored).
+2. setPwm writes 8-bit duty cycle to 0x02+channel (PCA9635 layout) and ignores `on`;
+   setStepper currently writes static duty cycles (STP_CH*_H) inherited from PCA9685 phase-shifted code.
+3. enServo S3..S8 (channels 2..7) overlap with stepper B1 (2..5) and B2 (6..9).
+4. setFreq writes PRESCALE=0xFE (PCA9685 register) with value 254 (~24Hz on PCA9685), while Servo comments assume 50Hz.
+5. Stepper timing 10240 * degree / 360 assumes 50Hz x 512 cycles/rev; recalibrate on real 24BYJ-48 hardware if angle differs.
 */
 
 //% color="#ECA40D" weight=30 icon="\uf135"
@@ -329,22 +337,12 @@ namespace zctxcode {
         let a = index
         let b = index + 1
 
-        if (a > 4) {
-            if (speed >= 0) {
-                setPwm(a, 0, speed)
-                setPwm(b, 0, 0)
-            } else {
-                setPwm(a, 0, 0)
-                setPwm(b, 0, -speed)
-            }
+        if (speed >= 0) {
+            setPwm(a, 0, speed)
+            setPwm(b, 0, 0)
         } else {
-            if (speed >= 0) {
-                setPwm(a, 0, speed)
-                setPwm(b, 0, 0)
-            } else {
-                setPwm(a, 0, 0)
-                setPwm(b, 0, -speed)
-            }
+            setPwm(a, 0, 0)
+            setPwm(b, 0, -speed)
         }
     }
 
@@ -373,11 +371,11 @@ namespace zctxcode {
     }
 
     /**
-     * 控制 28BYJ-48 步进电机旋转指定角度（正数正转，负数反转）
+     * 控制 24BYJ-48 步进电机旋转指定角度（正数正转，负数反转）
      * @param index 选择步进电机 (B1 或 B2)
      * @param degree 旋转角度，例如 90 或 -90
      */
-    //% blockId=zctxcode_StepperDegree block="Stepper 28BYJ-48|%index|degree %degree"
+    //% blockId=zctxcode_StepperDegree block="Stepper 24BYJ-48|%index|degree %degree"
     //% weight=90
     //% blockGap=10
     export function StepperDegree(index: enSteppers, degree: number): void {
@@ -395,11 +393,11 @@ namespace zctxcode {
     }
 
     /**
-     * 控制 28BYJ-48 步进电机旋转指定圈数
+     * 控制 24BYJ-48 步进电机旋转指定圈数
      * @param index 选择步进电机 (B1 或 B2)
      * @param turn 旋转圈数
      */
-    //% blockId=zctxcode_StepperTurn block="Stepper 28BYJ-48|%index|turn %turn|circle"
+    //% blockId=zctxcode_StepperTurn block="Stepper 24BYJ-48|%index|turn %turn|circle"
     //% weight=89
     //% blockGap=10
     export function StepperTurn(index: enSteppers, turn: enTurns): void {
