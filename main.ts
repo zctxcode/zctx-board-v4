@@ -26,7 +26,6 @@ namespace zctxcode {
 
     const PRESCALE = 0xFE
 
-    // 50Hz 硬件四相错峰方波参数（与原驱动转向与速度完全一致，200步/秒）
     const STP_CHA_L = 2047
     const STP_CHA_H = 4095
 
@@ -39,9 +38,10 @@ namespace zctxcode {
     const STP_CHD_L = 3071
     const STP_CHD_H = 1023
 
-    // prescale=121 时理论频率为 25MHz/(4096*122)=50.0288Hz（周期 19.9885ms）：
-    // 24BYJ-48（1:64 标准齿比）：512 周期 / 50.0288Hz = 10,234,105 us
-    // 28BYJ-48（实测 63.68395:1 齿比）：509.4716 周期 / 50.0288Hz = 10,183,566 us
+    // 50Hz 硬件四相波每圈耗时（微秒）：
+    // prescale=121 对应理论频率 50.0288Hz
+    // 24BYJ-48 (1:64): 512 周期 -> 10234105 us
+    // 28BYJ-48 (63.68395:1): 509.47 周期 -> 10183566 us
     const STP_REV_US_24BYJ48 = 10234105
     const STP_REV_US_28BYJ48 = 10183566
 
@@ -137,9 +137,9 @@ namespace zctxcode {
         prescaleval -= 1;
         let prescale = Math.round(prescaleval);
         let oldmode = i2cread(PCA9685_ADD, MODE1);
-        let newmode = (oldmode & 0x7F) | 0x10; // sleep
-        i2cwrite(PCA9685_ADD, MODE1, newmode); // go to sleep
-        i2cwrite(PCA9685_ADD, PRESCALE, prescale); // set the prescaler
+        let newmode = (oldmode & 0x7F) | 0x10;
+        i2cwrite(PCA9685_ADD, MODE1, newmode);
+        i2cwrite(PCA9685_ADD, PRESCALE, prescale);
         i2cwrite(PCA9685_ADD, MODE1, oldmode);
         control.waitMicros(5000);
         i2cwrite(PCA9685_ADD, MODE1, oldmode | 0xa1);
@@ -160,62 +160,6 @@ namespace zctxcode {
         pins.i2cWriteBuffer(PCA9685_ADD, buf);
     }
 
-    function writeChInBuf(buf: Buffer, slot: number, on: number, off: number): void {
-        let pos = 1 + slot * 4;
-        buf[pos] = on & 0xff;
-        buf[pos + 1] = (on >> 8) & 0xff;
-        buf[pos + 2] = off & 0xff;
-        buf[pos + 3] = (off >> 8) & 0xff;
-    }
-
-    /**
-     * 单次 17 字节 I2C 原子写入 4 路 PWM 相位寄存器，消除 4 路逐个写入的启动时差。
-     * B1 对应 ch8..ch11，B2 对应 ch12..ch15，相序与原驱动完全一致。
-     */
-    function setStepper(index: number, dir: boolean): void {
-        let buf = pins.createBuffer(17);
-        if (index == enSteppers.B1) {
-            buf[0] = LED0_ON_L + 4 * 8;
-            if (dir) {
-                writeChInBuf(buf, 0, STP_CHD_L, STP_CHD_H);
-                writeChInBuf(buf, 1, STP_CHB_L, STP_CHB_H);
-                writeChInBuf(buf, 2, STP_CHC_L, STP_CHC_H);
-                writeChInBuf(buf, 3, STP_CHA_L, STP_CHA_H);
-            } else {
-                writeChInBuf(buf, 0, STP_CHA_L, STP_CHA_H);
-                writeChInBuf(buf, 1, STP_CHC_L, STP_CHC_H);
-                writeChInBuf(buf, 2, STP_CHB_L, STP_CHB_H);
-                writeChInBuf(buf, 3, STP_CHD_L, STP_CHD_H);
-            }
-        } else {
-            buf[0] = LED0_ON_L + 4 * 12;
-            if (dir) {
-                writeChInBuf(buf, 0, STP_CHA_L, STP_CHA_H);
-                writeChInBuf(buf, 1, STP_CHC_L, STP_CHC_H);
-                writeChInBuf(buf, 2, STP_CHB_L, STP_CHB_H);
-                writeChInBuf(buf, 3, STP_CHD_L, STP_CHD_H);
-            } else {
-                writeChInBuf(buf, 0, STP_CHD_L, STP_CHD_H);
-                writeChInBuf(buf, 1, STP_CHB_L, STP_CHB_H);
-                writeChInBuf(buf, 2, STP_CHC_L, STP_CHC_H);
-                writeChInBuf(buf, 3, STP_CHA_L, STP_CHA_H);
-            }
-        }
-        pins.i2cWriteBuffer(PCA9685_ADD, buf);
-    }
-
-    /**
-     * 单次 17 字节 I2C 原子关断对应步进电机的 4 路线圈（FULL OFF），避免断电不同步与误停另一路电机。
-     */
-    function stopStepper(index: enSteppers): void {
-        let buf = pins.createBuffer(17);
-        buf[0] = LED0_ON_L + 4 * (index == enSteppers.B1 ? 8 : 12);
-        for (let i = 0; i < 4; i++) {
-            writeChInBuf(buf, i, 0, 0x1000);
-        }
-        pins.i2cWriteBuffer(PCA9685_ADD, buf);
-    }
-
     function getStepperRevUs(model: enStepperType): number {
         if (model == enStepperType.S24BYJ48) {
             return STP_REV_US_24BYJ48 * stepperCal24 / 100;
@@ -223,30 +167,31 @@ namespace zctxcode {
         return STP_REV_US_28BYJ48 * stepperCal28 / 100;
     }
 
-    /**
-     * 有界微秒级高精度延时（无死循环、防 runningTimeMicros 18 分钟溢出）：
-     * 主体使用 basic.pause 保持系统响应，尾部用 waitMicros 精准收尾，消除 6ms 调度节拍误差。
-     */
-    function waitDurationUs(durationUs: number): void {
-        if (durationUs <= 0) {
-            return;
-        }
-        let startUs = input.runningTimeMicros();
-        let bulkMs = Math.idiv(durationUs, 1000) - 12;
-        if (bulkMs > 0) {
-            basic.pause(bulkMs);
-        }
-        let elapsed = input.runningTimeMicros() - startUs;
-        if (elapsed < 0) {
-            // runningTimeMicros 30 位计数回绕兜底
-            control.waitMicros(12000);
-            return;
-        }
-        let rem = durationUs - elapsed;
-        if (rem > 0 && rem < 25000) {
-            control.waitMicros(rem);
-        } else if (rem >= 25000) {
-            basic.pause(Math.idiv(rem, 1000));
+    function setStepper(index: number, dir: boolean): void {
+        if (index == enSteppers.B1) {
+            if (dir) {
+                setPwm(11, STP_CHA_L, STP_CHA_H);
+                setPwm(9, STP_CHB_L, STP_CHB_H);
+                setPwm(10, STP_CHC_L, STP_CHC_H);
+                setPwm(8, STP_CHD_L, STP_CHD_H);
+            } else {
+                setPwm(8, STP_CHA_L, STP_CHA_H);
+                setPwm(10, STP_CHB_L, STP_CHB_H);
+                setPwm(9, STP_CHC_L, STP_CHC_H);
+                setPwm(11, STP_CHD_L, STP_CHD_H);
+            }
+        } else {
+            if (dir) {
+                setPwm(12, STP_CHA_L, STP_CHA_H);
+                setPwm(14, STP_CHB_L, STP_CHB_H);
+                setPwm(13, STP_CHC_L, STP_CHC_H);
+                setPwm(15, STP_CHD_L, STP_CHD_H);
+            } else {
+                setPwm(15, STP_CHA_L, STP_CHA_H);
+                setPwm(13, STP_CHB_L, STP_CHB_H);
+                setPwm(14, STP_CHC_L, STP_CHC_H);
+                setPwm(12, STP_CHD_L, STP_CHD_H);
+            }
         }
     }
 
@@ -255,14 +200,37 @@ namespace zctxcode {
         setPwm(index + 1, 0, 0);
     }
 
+    function stopStepper(index: enSteppers): void {
+        if (index == enSteppers.B1) {
+            stopMotor(enMotors.M1);
+            stopMotor(enMotors.M2);
+        } else {
+            stopMotor(enMotors.M3);
+            stopMotor(enMotors.M4);
+        }
+    }
+
+    function pauseUs(durationUs: number): void {
+        if (durationUs <= 0) {
+            return;
+        }
+        let ms = Math.floor(durationUs / 1000);
+        let us = Math.round(durationUs - ms * 1000);
+        if (ms > 0) {
+            basic.pause(ms);
+        }
+        if (us > 0) {
+            control.waitMicros(us);
+        }
+    }
+
     //% blockId=zctxcode_Servo block="Servo(180°)|num %num|value %value"
     //% weight=97
     //% blockGap=10
     //% num.min=1 num.max=4 value.min=0 value.max=180
     //% name.fieldEditor="gridpicker" name.fieldOptions.columns=20
     export function Servo(num: enServo, value: number): void {
-        // 50hz: 20,000 us
-        let us = (value * 1800 / 180 + 600); // 0.6 ~ 2.4
+        let us = (value * 1800 / 180 + 600);
         let pwm = us * 4096 / 20000;
         setPwm(num, 0, pwm);
     }
@@ -273,9 +241,8 @@ namespace zctxcode {
     //% num.min=1 num.max=4 value.min=0 value.max=270
     //% name.fieldEditor="gridpicker" name.fieldOptions.columns=20
     export function Servo2(num: enServo, value: number): void {
-        // 50hz: 20,000 us
         let newvalue = Math.map(value, 0, 270, 0, 180);
-        let us = (newvalue * 1800 / 180 + 600); // 0.6 ~ 2.4
+        let us = (newvalue * 1800 / 180 + 600);
         let pwm = us * 4096 / 20000;
         setPwm(num, 0, pwm);
     }
@@ -286,7 +253,6 @@ namespace zctxcode {
     //% num.min=1 num.max=4 value.min=0 value.max=90
     //% name.fieldEditor="gridpicker" name.fieldOptions.columns=20
     export function Servo3(num: enServo, pos: enPos, value: number): void {
-        // 50hz: 20,000 us
         if (pos == enPos.stop) {
             let us = (86 * 1800 / 180 + 600);
             let pwm = us * 4096 / 20000;
@@ -310,7 +276,7 @@ namespace zctxcode {
         if (!initialized) {
             initPCA9685()
         }
-        speed = speed * 16; // map 255 to 4096
+        speed = speed * 16;
         if (speed >= 4096) {
             speed = 4095
         }
@@ -369,15 +335,15 @@ namespace zctxcode {
     //% weight=90
     export function StepperDegree(model: enStepperType, index: enSteppers, degree: number): void {
         if (!initialized) {
-            initPCA9685();
+            initPCA9685()
         }
         if (degree == 0) {
             stopStepper(index);
             return;
         }
-        let durationUs = Math.round(getStepperRevUs(model) * Math.abs(degree) / 360);
+        let durationUs = getStepperRevUs(model) * Math.abs(degree) / 360;
         setStepper(index, degree > 0);
-        waitDurationUs(durationUs);
+        pauseUs(durationUs);
         stopStepper(index);
     }
 
@@ -392,12 +358,11 @@ namespace zctxcode {
     //% weight=88
     export function StepperDual(model: enStepperType, degree1: number, degree2: number): void {
         if (!initialized) {
-            initPCA9685();
+            initPCA9685()
         }
         let revUs = getStepperRevUs(model);
-        let dur1 = Math.round(revUs * Math.abs(degree1) / 360);
-        let dur2 = Math.round(revUs * Math.abs(degree2) / 360);
-
+        let dur1 = revUs * Math.abs(degree1) / 360;
+        let dur2 = revUs * Math.abs(degree2) / 360;
         if (dur1 == 0 && dur2 == 0) {
             stopStepper(enSteppers.B1);
             stopStepper(enSteppers.B2);
@@ -413,46 +378,42 @@ namespace zctxcode {
         } else {
             stopStepper(enSteppers.B2);
         }
-
         if (dur1 == 0) {
-            waitDurationUs(dur2);
+            pauseUs(dur2);
             stopStepper(enSteppers.B2);
         } else if (dur2 == 0) {
-            waitDurationUs(dur1);
+            pauseUs(dur1);
             stopStepper(enSteppers.B1);
         } else if (dur1 < dur2) {
-            waitDurationUs(dur1);
+            pauseUs(dur1);
             stopStepper(enSteppers.B1);
-            waitDurationUs(dur2 - dur1);
+            pauseUs(dur2 - dur1);
             stopStepper(enSteppers.B2);
         } else if (dur2 < dur1) {
-            waitDurationUs(dur2);
+            pauseUs(dur2);
             stopStepper(enSteppers.B2);
-            waitDurationUs(dur1 - dur2);
+            pauseUs(dur1 - dur2);
             stopStepper(enSteppers.B1);
         } else {
-            waitDurationUs(dur1);
+            pauseUs(dur1);
             stopStepper(enSteppers.B1);
             stopStepper(enSteppers.B2);
         }
     }
 
-    /**
-     * 校准步进电机角度比例（默认 100，如实测转多了 5% 可设为 95，转少了 5% 可设为 105）
-     */
-    //% blockId=zctxcode_StepperCalibrate block="Stepper Calibrate|%model|scale(default 100) %percent"
+    //% blockId=zctxcode_StepperCalibrate block="Stepper Calibrate|%model|scale %scale"
     //% weight=87
-    //% percent.min=20 percent.max=200 percent.defl=100
-    export function StepperCalibrate(model: enStepperType, percent: number): void {
-        if (percent < 20) {
-            percent = 20;
-        } else if (percent > 200) {
-            percent = 200;
+    //% scale.min=20 scale.max=200 scale.defl=100
+    export function StepperCalibrate(model: enStepperType, scale: number): void {
+        if (scale < 20) {
+            scale = 20;
+        } else if (scale > 200) {
+            scale = 200;
         }
         if (model == enStepperType.S24BYJ48) {
-            stepperCal24 = percent;
+            stepperCal24 = scale;
         } else {
-            stepperCal28 = percent;
+            stepperCal28 = scale;
         }
     }
 
